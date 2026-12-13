@@ -1,0 +1,61 @@
+#!/bin/sh
+# Run the health check without cloning anything.
+#
+#   wget -qO- https://raw.githubusercontent.com/aewatw421/uz801-healthcheck/main/run | sh
+#
+# Arguments after "sh -s --" are passed through:
+#
+#   wget -qO- .../run | sh -s -- --write-test --write-mb=128
+#
+# If wget or https is unavailable, curl works the same way:
+#
+#   curl -fsSL .../run | sh
+#
+# This fetches healthcheck.sh, checks that it downloaded completely, and runs
+# it. Nothing is written to disk except the checker itself in a temp dir.
+
+set -eu
+
+BASE=${HC_BASE:-https://raw.githubusercontent.com/aewatw421/uz801-healthcheck/main}
+REF=${HC_REF:-main}
+
+fetch() {
+	# Prefer curl when present: BusyBox wget is fine but curl gives clearer
+	# errors. Fall back in either direction.
+	if command -v curl >/dev/null 2>&1; then
+		curl -fsSL "$1"
+	elif command -v wget >/dev/null 2>&1; then
+		wget -q -O - "$1"
+	else
+		printf 'need curl or wget to download the checker\n' >&2
+		return 1
+	fi
+}
+
+TMP=${TMPDIR:-/tmp}
+SCRIPT="$TMP/uz801-healthcheck.$$.sh"
+
+cleanup() { rm -f "$SCRIPT"; }
+trap cleanup EXIT INT TERM
+
+printf 'fetching healthcheck.sh from %s ...\n' "$BASE"
+if ! fetch "$BASE/healthcheck.sh" > "$SCRIPT" 2>/dev/null; then
+	printf 'download failed. Check network access, or set HC_BASE to a mirror:\n' >&2
+	printf '  HC_BASE=https://example.com/uz801 sh -c "wget -qO- $BASE/run | sh"\n' >&2
+	exit 1
+fi
+
+# A truncated download would fail confusingly later. The script ends with a
+# known line, so look for it before executing anything.
+if ! grep -q 'uz801-healthcheck' "$SCRIPT" 2>/dev/null; then
+	printf 'downloaded file does not look like healthcheck.sh (truncated?)\n' >&2
+	exit 1
+fi
+
+SIZE=$(wc -c < "$SCRIPT" 2>/dev/null || echo 0)
+if [ "$SIZE" -lt 4000 ]; then
+	printf 'downloaded file is only %s bytes, expected more\n' "$SIZE" >&2
+	exit 1
+fi
+
+sh "$SCRIPT" "$@"
