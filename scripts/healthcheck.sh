@@ -9,6 +9,9 @@
 #   sh healthcheck.sh --json       machine-readable output
 #   sh healthcheck.sh --quiet      only failures and the summary
 #
+# Part of the uz801-scripts library:
+#   wget -qO- https://raw.githubusercontent.com/aewatw421/uz801-scripts/main/run | sh -s healthcheck
+#
 # Exit status: 0 all checks passed, 1 one or more checks failed.
 
 set -u
@@ -525,7 +528,7 @@ collect_services() {
 emit_json() {
 	# Build the object by hand: no jq on these systems, and the shape is fixed.
 	printf '{\n'
-	printf '  "tool": "uz801-healthcheck",\n'
+	printf '  "tool": "uz801-scripts/healthcheck",\n'
 	printf '  "version": "%s",\n' "$VERSION"
 	printf '  "timestamp": "%s",\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo unknown)"
 	printf '  "hostname": "%s",\n' "$(uname -n)"
