@@ -1,18 +1,41 @@
-# uz801-healthcheck
+# uz801-scripts
 
-一台 MSM8916 4G 上网棒（UZ801 / UFI_16__V4 / OpenStick 系列）的体检工具。
+MSM8916 4G 上网棒（UZ801 / UFI_16__V4 / OpenStick 系列）的脚本库。
 
-一条命令跑完，只读，不写盘。
-
-```sh
-wget -qO- https://raw.githubusercontent.com/aewatw421/uz801-healthcheck/main/run | sh
-```
-
-没有 wget 就用 curl：
+一条命令跑任意脚本，不用 clone，不用装东西。
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/aewatw421/uz801-healthcheck/main/run | sh
+wget -qO- https://raw.githubusercontent.com/aewatw421/uz801-scripts/main/run | sh
 ```
+
+不带脚本名会列出所有脚本。指定脚本名和参数：
+
+```sh
+wget -qO- https://raw.githubusercontent.com/aewatw421/uz801-scripts/main/run \
+  | sh -s healthcheck --write-test
+```
+
+有 curl 就用 curl：
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/aewatw421/uz801-scripts/main/run | sh -s healthcheck
+```
+
+## 脚本列表
+
+| 名字 | 作用 |
+|---|---|
+| `healthcheck` | eMMC 寿命、超频是否真生效、温度、I/O 错误、读写速度 |
+
+每个脚本都支持 `-h` 看自己的参数：
+
+```sh
+wget -qO- .../run | sh -s healthcheck -h
+```
+
+---
+
+# healthcheck
 
 ## 为什么有这个东西
 
@@ -81,18 +104,11 @@ curl -fsSL https://raw.githubusercontent.com/aewatw421/uz801-healthcheck/main/ru
 ## 参数
 
 ```sh
-sh healthcheck.sh              # 完整检查，只读
-sh healthcheck.sh --write-test # 加做写入校验（默认 256 MiB，约 30 秒）
-sh healthcheck.sh --write-mb=64
-sh healthcheck.sh --json       # JSON 输出，便于脚本消费
-sh healthcheck.sh --quiet      # 只显示失败项和总结
-```
-
-通过 `run` 传参要加 `sh -s --`：
-
-```sh
-wget -qO- https://raw.githubusercontent.com/aewatw421/uz801-healthcheck/main/run \
-  | sh -s -- --write-test
+sh -s healthcheck              # 完整检查，只读
+sh -s healthcheck --write-test # 加做写入校验（默认 256 MiB，约 30 秒）
+sh -s healthcheck --write-mb=64
+sh -s healthcheck --json       # JSON 输出，便于脚本消费
+sh -s healthcheck --quiet      # 只显示失败项和总结
 ```
 
 ## 退出码
@@ -106,7 +122,7 @@ wget -qO- https://raw.githubusercontent.com/aewatw421/uz801-healthcheck/main/run
 可以直接接监控：
 
 ```sh
-wget -qO- .../run | sh -s -- --json > /var/log/hc.json
+wget -qO- .../run | sh -s healthcheck --json > /var/log/hc.json
 [ $? -eq 0 ] || echo "health check failed" | mail -s alert root
 ```
 
@@ -140,12 +156,31 @@ wear counter  not supported (eMMC 1.6); use --write-test
 
 其他 MSM8916 棒子（UFI_001B/001C、UF896、UF629 等）用的是同一套 sysfs 接口，应该通用。
 
+---
+
+# 加新脚本
+
+放到 `scripts/` 下，文件名就是调用名。会变成：
+
+```sh
+wget -qO- .../run | sh -s 你的脚本名
+```
+
+要求：
+
+1. **POSIX sh**，不要 bash 语法（这些设备只有 BusyBox ash）
+2. 文件第一行是 `#!/bin/sh`
+3. 大小超过 200 字节（分发器用它判断下载是否完整）
+4. 支持 `-h` 说明自己做什么
+
+写好后在 `run` 的 `catalogue()` 里加一行，让别人不带参数也能看到。
+
 ## 本地使用
 
 ```sh
-git clone https://github.com/aewatw421/uz801-healthcheck
-cd uz801-healthcheck
-sh healthcheck.sh
+git clone https://github.com/aewatw421/uz801-scripts
+cd uz801-scripts
+sh scripts/healthcheck.sh
 ```
 
 ## 许可

@@ -1,60 +1,91 @@
 #!/bin/sh
-# Run the health check without cloning anything.
+# uz801-scripts - run any script from this library with one command.
 #
-#   wget -qO- https://raw.githubusercontent.com/aewatw421/uz801-healthcheck/main/run | sh
+#   wget -qO- https://raw.githubusercontent.com/aewatw421/uz801-scripts/main/run | sh -s SCRIPT
 #
-# Arguments after "sh -s --" are passed through:
+# With no SCRIPT it lists what is available. Arguments after the name are
+# passed to the script itself:
 #
-#   wget -qO- .../run | sh -s -- --write-test --write-mb=128
+#   wget -qO- .../run | sh -s healthcheck --write-test
 #
-# If wget or https is unavailable, curl works the same way:
-#
-#   curl -fsSL .../run | sh
-#
-# This fetches healthcheck.sh, checks that it downloaded completely, and runs
-# it. Nothing is written to disk except the checker itself in a temp dir.
+# Reads the script, checks the download is complete, then hands over. Nothing
+# is installed and nothing is left behind.
 
 set -eu
 
-BASE=${HC_BASE:-https://raw.githubusercontent.com/aewatw421/uz801-healthcheck/main}
-REF=${HC_REF:-main}
+BASE=${HC_BASE:-https://raw.githubusercontent.com/aewatw421/uz801-scripts/main}
+NAME=${1:-}
 
 fetch() {
-	# Prefer curl when present: BusyBox wget is fine but curl gives clearer
-	# errors. Fall back in either direction.
 	if command -v curl >/dev/null 2>&1; then
-		curl -fsSL "$1"
+		curl -fsSL --max-time 60 "$1"
 	elif command -v wget >/dev/null 2>&1; then
-		wget -q -O - "$1"
+		wget -q -O - "$1" 2>/dev/null
 	else
-		printf 'need curl or wget to download the checker\n' >&2
+		printf 'need curl or wget to download\n' >&2
 		return 1
 	fi
 }
 
-TMP=${TMPDIR:-/tmp}
-SCRIPT="$TMP/uz801-healthcheck.$$.sh"
+catalogue() {
+	cat <<'LIST'
+uz801-scripts - script library for MSM8916 modem sticks
 
+usage:
+  wget -qO- https://raw.githubusercontent.com/aewatw421/uz801-scripts/main/run | sh -s NAME [args]
+
+scripts:
+  healthcheck    eMMC wear, overclock verification, thermals, I/O errors
+                 sh -s healthcheck --write-test
+  list           this text
+
+every script accepts -h for its own options.
+set HC_BASE to fetch from a fork or mirror.
+LIST
+}
+
+case "$NAME" in
+	''|list|-h|--help)
+		catalogue
+		exit 0
+		;;
+esac
+
+# Only plain names: no slashes, no dots, nothing that could escape the
+# scripts directory if this ever grows to fetch from a subpath.
+case "$NAME" in
+	*[!a-z0-9-]*)
+		printf 'invalid script name: %s\n' "$NAME" >&2
+		exit 2
+		;;
+esac
+
+shift || true
+
+TMP=${TMPDIR:-/tmp}
+SCRIPT="$TMP/uz801-$$.sh"
 cleanup() { rm -f "$SCRIPT"; }
 trap cleanup EXIT INT TERM
 
-printf 'fetching healthcheck.sh from %s ...\n' "$BASE"
-if ! fetch "$BASE/healthcheck.sh" > "$SCRIPT" 2>/dev/null; then
-	printf 'download failed. Check network access, or set HC_BASE to a mirror:\n' >&2
-	printf '  HC_BASE=https://example.com/uz801 sh -c "wget -qO- $BASE/run | sh"\n' >&2
+URL="$BASE/scripts/$NAME.sh"
+printf 'fetching %s ...\n' "$NAME"
+
+if ! fetch "$URL" > "$SCRIPT" 2>/dev/null; then
+	printf 'could not download %s\n' "$URL" >&2
+	printf 'is the name right? list them with:\n' >&2
+	printf '  wget -qO- %s/run | sh\n' "$BASE" >&2
 	exit 1
 fi
 
-# A truncated download would fail confusingly later. The script ends with a
-# known line, so look for it before executing anything.
-if ! grep -q 'uz801-healthcheck' "$SCRIPT" 2>/dev/null; then
-	printf 'downloaded file does not look like healthcheck.sh (truncated?)\n' >&2
-	exit 1
-fi
-
+# A 404 page or a truncated transfer would otherwise fail confusingly later.
 SIZE=$(wc -c < "$SCRIPT" 2>/dev/null || echo 0)
-if [ "$SIZE" -lt 4000 ]; then
-	printf 'downloaded file is only %s bytes, expected more\n' "$SIZE" >&2
+if [ "$SIZE" -lt 200 ]; then
+	printf '%s looks empty (%s bytes); wrong name, or the repo has moved\n' "$NAME" "$SIZE" >&2
+	exit 1
+fi
+
+if ! head -1 "$SCRIPT" 2>/dev/null | grep -q '^#!'; then
+	printf '%s does not start with a shebang; not a script\n' "$NAME" >&2
 	exit 1
 fi
 
